@@ -25,11 +25,13 @@ answers the rules get wrong.
 import re
 from typing import Final
 
-EXTRACTOR_VERSION: Final[str] = "starter-1"
+EXTRACTOR_VERSION: Final[str] = "v2"
+# v2: a closing fence may follow the last line of code; the first Python block
+# that defines the entry point wins over an earlier example block.
 """The version of these rules: it belongs in your verdict identity."""
 
 _BLOCK: Final[re.Pattern[str]] = re.compile(
-    r"^```[ \t]*(?P<language>[A-Za-z0-9_+-]*)[^\n]*\n(?P<code>.*?)^```[ \t\r]*$",
+    r"^```[ \t]*(?P<language>[A-Za-z0-9_+-]*)[^\n]*\n(?P<code>.*?)```[ \t\r]*$",
     re.MULTILINE | re.DOTALL,
 )
 """A closed block: an opening line of backticks, the code, a closing line."""
@@ -38,17 +40,29 @@ _PYTHON: Final[frozenset[str]] = frozenset({"python", "py", "python3", ""})
 """The labels that count as Python; a block without a label counts too."""
 
 
-def extract_code(content: str | None) -> str | None:
+def extract_code(content: str | None, entry_point: str | None = None) -> str | None:
     """Return the code in an answer's content, or None if the rules find none.
 
     Args:
         content: The answer's content as stored, never its reasoning.
+        entry_point: The task's function name: the first Python block that
+            defines it wins over earlier blocks, such as a usage example.
     """
     if content is None or not content.strip():
         return None
-    for block in _BLOCK.finditer(content):
-        if block["language"].lower() in _PYTHON:
-            return block["code"]
+    blocks = [
+        b["code"] for b in _BLOCK.finditer(content) if b["language"].lower() in _PYTHON
+    ]
+    blocks = [code if code.endswith("\n") else code + "\n" for code in blocks]
+    if entry_point is not None:
+        defining = re.compile(
+            rf"^\s*(async\s+)?def\s+{re.escape(entry_point)}\s*\(", re.M
+        )
+        for code in blocks:
+            if defining.search(code):
+                return code
+    if blocks:
+        return blocks[0]
     if "```" not in content:
         return content
     return None

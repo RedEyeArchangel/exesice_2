@@ -1,0 +1,56 @@
+{
+  "format": "eaas-humaneval-run",
+  "version": 1,
+  "run_id": "echo-58e57cdeb2ef",
+  "source": "generated",
+  "created": "2026-12-10T12:00:43+01:00",
+  "updated": "2026-12-10T12:09:30+01:00",
+  "experiment": "echo",
+  "generation_identity": {
+    "hash": "58e57cdeb2ef9163cf1e41b3cae56758ecf07d48ec1f901fa7a008ef00da48c2",
+    "short": "58e57cdeb2ef",
+    "fields": {
+      "route": "echo",
+      "model": "reference",
+      "routing": null,
+      "thinking": "unavailable",
+      "prompt_template": "humaneval-chat-v1",
+      "sampling": {},
+      "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+    }
+  },
+  "dataset": {
+    "name": "HumanEval+",
+    "release": "v0.1.10",
+    "file": "HumanEvalPlus.jsonl.gz",
+    "sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+  },
+  "tasks": {
+    "total": 164,
+    "answered": 164,
+    "status": {
+      "ok": 164,
+      "length": 0,
+      "empty": 0,
+      "error": 0,
+      "missing": 0
+    }
+  },
+  "provenance": {
+    "declared": null,
+    "measured": {
+      "reported": [
+        {
+          "provider": null,
+          "model": "reference",
+          "answers": 164
+        }
+      ],
+      "mixed": false
+    }
+  },
+  "tool": {
+    "name": "token-viewer humaneval",
+    "version": "0.1.0"
+  }
+}

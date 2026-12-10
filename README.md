@@ -101,6 +101,126 @@ Every prompt goes into [AI_USAGE.md](AI_USAGE.md). Editor AI suggestions stay of
 
 _Yours: two or three representative prompts from the log, what you learned from each, and what you decided yourselves._
 
+## HumanEval+ comparison
+
+Nemotron 3.5 Lightning against GPT-4's published answers on the 164 tasks of HumanEval+, task by task, on the page at <http://localhost:5173/humaneval.html>.
+
+### 1. How to run it
+
+Start the back end and the page as in [section 1](#1-run-everything) (the page needs Node 24: `nvm use 24`), set up the runner once with `cd runner && uv sync`, and open <http://localhost:5173/humaneval.html>. The terminal commands, and what each does, are in [HUMANEVAL.md, section 2](HUMANEVAL.md#2-run-it). From an empty store:
+
+```console
+cd backend
+uv run humaneval generate echo
+uv run humaneval grade echo
+uv run humaneval import gpt-4_temp_0.0.zip
+uv run humaneval grade gpt-4
+uv run humaneval generate nemotron-nvidia-build-greedy      # needs NVIDIA_API_KEY in backend/.env
+uv run humaneval grade nemotron-nvidia-build-greedy-90fb49afe9e2
+uv run humaneval status
+```
+
+### 2. What works
+
+Everything the five steps ask for, on the command line and on the page:
+
+| Run | Answers | Base | Plus |
+|---|---|---|---|
+| echo (reference solutions) | 164/164 | 164/164 | 163/163 |
+| Nemotron, NVIDIA Build, greedy, thinking off | 164/164 | 144/164 = 87.8 % | 139/163 = 85.3 % |
+| GPT-4 (EvalPlus, shared run) | 164/164 | 146/164 = 89.0 % | 133/163 = 81.6 % |
+| Mistral-7B (EvalPlus, menu) | 164/164 | 47/164 = 28.7 % | 39/163 = 23.9 % |
+| CodeLlama-7B (EvalPlus, menu) | 164/164 | 62/164 = 37.8 % | 57/163 = 35.0 % |
+
+pass@1 over all 164 tasks, n = 1, as `uv run humaneval grade` prints it; the page counts over the tasks both sides share. What does not work: **Check** (not chosen; the page answers HTTP 400 with a sentence that says so).
+
+### 3. Step 1: the store
+
+`backend/runs/` (ignored by Git), one folder per run, `runs/<experiment>-<identity short>/`:
+
+```text
+run.json                         the exchange format's description (section 7)
+answers/<n>.json                 one answer record per task
+verdicts/<short>/verdict.json    one verdict identity
+verdicts/<short>/tasks/<n>.json  one verdict per task
+```
+
+**One file per task**, because a process that dies loses at most the task it was on; the next call sees which files exist and continues there. Every file is written whole: to `<name>.tmp` first, then `Path.replace` onto the target, which is atomic on one file system. On Windows, `replace` fails while the back end holds the target open; the write retries ten times over about a second (`store.write_json`).
+
+**Reuse**: the run id is the experiment's name plus the short generation identity, so the same settings find the same folder. A task whose answer file exists and whose status is not `error` is reused; `error` is asked again, the earlier failed attempts kept. Nothing in the comparison changes between calls: no time stamp and nothing read anew enters the identity. Tests: `test_second_call_requests_nothing`, `test_interrupted_call_continues` (stops after two answers with `KeyboardInterrupt`, the second call requests the other three).
+
+### 4. Step 2: the tests
+
+- **Left out of plus: HumanEval/32** (`find_zero`). Its plus test calls `_poly(*candidate(*inp), inp)`: it unpacks the returned root as if it were the coefficient list, so even the reference solution fails with `TypeError: Value after * must be an iterable, not float`. The test is not valid for the task; every run grades it `excluded`, outside the denominator (`grade.EXCLUDED`).
+- **Oracles**: base is `HumanEvalPlus.jsonl.gz`, field `test` (HumanEval's original `check`); plus is `HumanEvalPlus-OriginFmt.jsonl.gz`, field `test` (the base and the plus inputs with their expected outputs, about 1000 per task). Prompts and reference solutions are the same in both files.
+- **Runner**: one child of `runner/.venv/bin/python -I -X utf8` per answer and oracle, a fresh temporary folder as working folder, an environment with nothing but `PYTHONUTF8` (no key), 30 s per task (the echo's slowest plus task took 6.1 s). The child keeps two namespaces: the answer's (the prompt's helpers, the prompt's stub of the entry point removed, then the answer's code) and the tests' (the prompt's helpers, the entry point's name bound to the answer's function, then the test code). So the tests' `import numpy as np` never reaches the answer, and a base test that calls `encode_cyclic` (HumanEval/38) or the entry point by name (HumanEval/33) finds it.
+- **Extraction versions**: `starter-1`, the three rules. `v2`: a closing fence may follow the last line of code; the first Python block that defines the entry point wins over an earlier block such as a usage example. On Nemotron's 164 answers neither version gave a `no_code`, `syntax_error` or `missing_entry_point`: no false zero to fix.
+- **The shared run beside EvalPlus's counts**:
+
+  | | Ours | EvalPlus |
+  |---|---|---|
+  | GPT-4 base | 146/164 = 89.0 % | 145/164 = 88.4 % |
+  | GPT-4 plus, HumanEval/32 counted as a failure, as EvalPlus counts it | 133/164 = 81.1 % | 130/164 = 79.3 % |
+  | Mistral-7B base / plus over 164 | 47 = 28.7 % / 39 = 23.8 % | 28.7 % / 23.8 % |
+  | CodeLlama-7B base / plus over 164 | 62 = 37.8 % / 57 = 34.8 % | 37.8 % / 35.4 % |
+
+  Mistral matches exactly and CodeLlama's base does, so the pipeline counts as EvalPlus does for most tasks. GPT-4 is one task better on base and three on plus; CodeLlama one task worse on plus. **Not yet explained task by task**: that needs EvalPlus's verdicts per task, which the leaderboard does not publish. Likely causes, not verified: EvalPlus sets a time limit per input relative to the reference solution's time, stricter than our flat 30 s; the published counts are from May 2023, our tests from v0.1.10 (May 2024); the plus test compares floats with `atol` 0 where EvalPlus uses the task's `atol`. GPT-4's real failures include a program that does not parse (HumanEval/68, an unterminated `"""`), a missing `import re` (HumanEval/91), a naive recursion (HumanEval/55) and a timeout (HumanEval/127).
+
+### 5. Step 3: Nemotron
+
+Route **NVIDIA Build** with **Requests**, no automatic retries, 60 s timeout; the starter's entry `nemotron-nvidia-build-greedy` (temperature 0, `top_p` 1, `seed` 1234, `max_tokens` 2048, thinking off with `chat_template_kwargs.enable_thinking: false`). **All 164 tasks.**
+
+Failures (`routes.send_http`): a failed attempt is recorded and tried again on the next call: HTTP errors and 5xx, timeouts and connection errors, a 200 with `error` in the body or in `choices[0]`, a 200 without choices, NVIDIA's 202. After a **429** the call stops and prints the `Retry-After`; after any other failure it goes on with the next task, because one bad task should not block the others. `length` and `empty` are answers, stored and never retried. Offline tests for each case: `tests/test_humaneval_routes_http.py`. The run itself: 164 answered, 0 failed attempts, every `finish_reason` `stop`, at most 931 completion tokens.
+
+**Reasoning**: no answer came back with reasoning: no `reasoning_content`, and `reasoning_tokens` 0 in all 164 answers.
+
+### 6. Step 4: an export reaches the others
+
+`uv run humaneval export <run>` writes `exports/<run_id>/` in the exchange format, version 1, after a scan for `nvapi-`, `sk-or-`, `Bearer`, the values in `backend/.env`, the home folder and the user name; it refuses and writes nothing on a hit. A member commits the folder under `backend/exports/` or sends it; the others run `uv run humaneval import backend/exports/<run_id>`, which keeps every answer they already have and fills only those that failed for them.
+
+### 7. Where MVC fits
+
+| Role | Our modules |
+|---|---|
+| Model | `registry.py`, `dataset.py`, `store.py`, `routes.py`, `generate.py`, `archive.py`, `exchange.py`, `extract.py`, `runner.py` with `child.py`, `grade.py`, `comparison.py` |
+| Controller | `store_controller.py`: `StoreComparisonController`, which reads the store through `comparison.py` on every command and keeps each side's choice |
+| View | the page with `humaneval/api.py`; the terminal commands in `cli.py` |
+
+The one change in `humaneval/wiring.py`: `return StoreComparisonController()` in place of `return FakeComparisonController()`. The fake stays for the route tests.
+
+### 8. The four decisions
+
+- **Identity.** The generation identity hashes what decides the answers: route, model, routing, thinking, prompt template, the sampling fields as sent, and the dataset file's SHA-256. The declared checkpoint and the price stay in the provenance: NVIDIA Build does not say which checkpoint it serves, so the declaration cannot decide "already run". The verdict identity adds the generation identity, the oracle, a hash of the test file, the excluded tasks, the extractor's and the runner's versions, the time limit and the runner's Python and numpy versions. "Already run" is recognised by the identity per task; the checkpoint key would be the Hugging Face commit, because the hosted route gives no weight hashes to compare with.
+- **Interruptions.** One file per task, written to a temporary name and replaced; on Windows the replace retries while a reader holds the target (section 3 above).
+- **Oracles and extraction.** As in step 2 above.
+- **pass@1.** At n = 1 and temperature 0, pass@1 is the share of tasks one greedy answer solves: one sample, not an estimate of a probability. It says nothing about how stable that answer is (a repeat can differ, see the menu item below), and one task moves it by 0.6 points over 164. We always state the denominator, and between two runs only the tasks both answered and both graded count.
+
+### 9. Our choices
+
+1. Route: NVIDIA Build (40 requests per minute, 10,000 per day, as the task sheet states them for 29 November 2026); the run never hit a limit.
+2. Experiment: the starter's greedy entry, unchanged.
+3. Store: one file per task (section 3).
+4. Checkpoint key: the Hugging Face commit (section 8).
+5. Tasks: all 164.
+6. HTTP client: Requests, `timeout=60`, no retry adapter.
+7. Menu: a second EvalPlus sample set, and a deliberate repeat of the Nemotron run.
+8. Research question: does plus change which model is ahead?
+
+### 10. What our runner does not protect
+
+A child process can read and write every file this account can, open network connections, and on Windows use all the memory there is. The temporary folder, the time limit and the empty environment only keep it from finding a key in its environment and from running forever. A container would add these protections; this exercise does without one on purpose.
+
+### 11. Menu items
+
+- **A second sample set from EvalPlus's release v0.1.0**: Mistral-7B and CodeLlama-7B, imported (two of the archives nest the run under `JawTitan/EvalPlus/humaneval/`, and CodeLlama's has no `args.txt`: the import finds the folder that holds `HumanEval_<n>/`, and declares nothing when `args.txt` is missing), graded with both oracles and on the page. Counts beside the published ones in section 4 above.
+- **A deliberate repeat of the Nemotron run**: `uv run humaneval generate nemotron-nvidia-build-greedy --repeat 2` writes a second run of the same identity, `…-r2`, without reusing the first. REPEAT_RESULT
+
+### 12. Research question: does plus change which model is ahead?
+
+**Yes.** Over all 164 tasks, GPT-4 is ahead on base, 146 to 144; Nemotron is ahead on plus, 139 to 133 (163 tasks, HumanEval/32 excluded). GPT-4 passes base but fails plus on 13 tasks, Nemotron on 5: the extra plus inputs catch more of GPT-4's answers. Example: HumanEval/10, where both pass base and only Nemotron passes plus. On plus, Nemotron alone passes 18 tasks and GPT-4 alone 12.
+
+What this does not say: both counts are n = 1; Nemotron is a much newer model and may have seen HumanEval and HumanEval+ in training, while GPT-4's answers (May 2023) predate the plus tests; and the two models answered different prompts (GPT-4's request was not recorded), paired by task id.
+
 ## Checks
 
 Run each block from the repository folder, each in a terminal of its own:

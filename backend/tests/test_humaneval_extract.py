@@ -56,14 +56,15 @@ def test_the_echo_gives_back_the_prompt_and_the_reference_solution() -> None:
     assert extract_code(content) == prompt + solution
 
 
-def test_known_gap_a_closing_fence_on_the_last_line_of_code() -> None:
-    """Right as text, but the closing backticks follow the code: no code."""
+def test_closed_gap_a_closing_fence_on_the_last_line_of_code() -> None:
+    """v2: closing backticks right after the code still close the block."""
     content = f"{FENCE}python\n{CODE.rstrip()}{FENCE}"
-    assert extract_code(content) is None
+    assert extract_code(content) == CODE
 
 
-def test_known_gap_an_example_before_the_function() -> None:
-    """Right as text, but the first block is an example: the wrong code."""
+def test_closed_gap_an_example_before_the_function() -> None:
+    """v2: the block that defines the entry point wins over an example."""
     example = "print(add(1, 2))\n"
     content = f"Usage first:\n\n{block(example)}\n\nThe function:\n\n{block(CODE)}"
-    assert extract_code(content) == example
+    assert extract_code(content, "add") == CODE
+    assert extract_code(content) == example  # without the name: the first block

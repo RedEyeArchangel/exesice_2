@@ -1,0 +1,56 @@
+{
+  "format": "eaas-humaneval-run",
+  "version": 1,
+  "run_id": "nemotron-nvidia-build-greedy-90fb49afe9e2",
+  "source": "generated",
+  "created": "2026-12-10T12:04:14+01:00",
+  "updated": "2026-12-10T12:04:21+01:00",
+  "experiment": "nemotron-nvidia-build-greedy",
+  "generation_identity": {
+    "hash": "90fb49afe9e258439aa4312a095c2b89a30c5bd0eddd12a9e1134c8140d1a847",
+    "short": "90fb49afe9e2",
+    "fields": {
+      "route": "nvidia_build",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "routing": null,
+      "thinking": "off",
+      "prompt_template": "humaneval-chat-v1",
+      "sampling": {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "seed": 1234,
+        "max_tokens": 2048
+      },
+      "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+    }
+  },
+  "dataset": {
+    "name": "HumanEval+",
+    "release": "v0.1.10",
+    "file": "HumanEvalPlus.jsonl.gz",
+    "sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+  },
+  "tasks": {
+    "total": 164,
+    "answered": 1,
+    "status": {
+      "ok": 1,
+      "length": 0,
+      "empty": 0,
+      "error": 0,
+      "missing": 163
+    }
+  },
+  "provenance": {
+    "declared": {
+      "repo": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4",
+      "revision": "bee7596271d1495f6992ae224aefde4410e816b8",
+      "quantization": "nvfp4"
+    },
+    "measured": null
+  },
+  "tool": {
+    "name": "token-viewer humaneval",
+    "version": "0.1.0"
+  }
+}

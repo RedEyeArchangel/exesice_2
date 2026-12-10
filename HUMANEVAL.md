@@ -60,7 +60,18 @@ humaneval = "token_viewer.humaneval.cli:main"
 
 to `backend/pyproject.toml`, with `main` in a module of your own, run `uv sync` once in `backend`, and start the command there, as `uv run humaneval ...`. Python's `argparse`, with one subcommand per stage, keeps the arguments readable. A command runs in the back end's environment, with `backend` as its working folder: paths such as `downloads/` are relative to it, and the runner environment lies at `../runner` from there.
 
-Your terminal commands: _yours, the commands and what each one does. They live here, where the presentation starts; your README points here._
+Your terminal commands, run in `backend` (the downloads must be in `backend/downloads/`, checked against `sources.toml` before every read):
+
+| Command | What it does |
+|---|---|
+| `uv run humaneval generate <experiment> [--tasks 0-19] [--repeat 2]` | Stores one answer per task for a `registry.toml` entry, such as `echo` or `nemotron-nvidia-build-greedy`, in `runs/<experiment>-<identity>/`. A stored answer is never requested again; a failed one is tried again on the next call; after an HTTP 429 the call stops and says when to call again. `--tasks` limits the tasks; `--repeat N` starts a deliberate repeat as a run of its own (`…-rN`), same identity, no reuse of the first run. |
+| `uv run humaneval import <archive.zip>` | Imports one of EvalPlus's pinned archives from `downloads/`, such as `gpt-4_temp_0.0.zip`: read in memory, `args.txt` read as text. A second import reuses every answer. |
+| `uv run humaneval import <folder>` | Imports a run exported in the exchange format (section 7); keeps every answer the store has, fills failed ones. |
+| `uv run humaneval grade <run>` | Grades every gradable answer with base and plus in child processes of `../runner`, stores the verdicts under a verdict identity, and prints pass@1 per oracle with its denominator. A second grading reads the stored verdicts. `<run>` is a run id or a prefix that names one run, such as `echo`. |
+| `uv run humaneval export <run> [--out exports/]` | Writes the run in the exchange format, after a scan for keys, your home folder and your user name; refuses and writes nothing if it finds one. |
+| `uv run humaneval status` | One line per run: answers, base and plus, each complete, partial or missing; registry entries without a run. |
+
+A fresh start: `generate echo`, `grade echo`, `import gpt-4_temp_0.0.zip`, `grade gpt-4`, then open the page.
 
 **Debugging the comparison.** For one click, stop the back end, keep Vite running, and start **Full stack: back end + comparison page** under **Run and Debug**, as in section 3 of the README. First breakpoints: in the page, the handler for a click on a task, in `drawTasks` in `frontend/src/humaneval/main.ts`; in the back end, the route `select_task` in `humaneval/api.py`, then your controller's `select_task`.
 

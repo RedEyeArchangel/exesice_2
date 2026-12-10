@@ -1,0 +1,21 @@
+{
+  "format": "eaas-humaneval-verdicts",
+  "version": 1,
+  "hash": "8376d7b8847feec8fdfcae458708e6bd39517cc77f5dbd2d491709dedd261d72",
+  "short": "8376d7b8847f",
+  "fields": {
+    "generation_identity": "90fb49afe9e258439aa4312a095c2b89a30c5bd0eddd12a9e1134c8140d1a847",
+    "oracle": "plus",
+    "tests_sha256": "4d6cbe46c41596cbddb7386190b43d76438d07e2d3b0cd154dacf50ecfb818f5",
+    "excluded": [
+      "HumanEval/32"
+    ],
+    "extractor": "v2",
+    "runner": "runner-2",
+    "time_limit_seconds": 30.0,
+    "runner_environment": {
+      "python": "3.13.7",
+      "numpy": "2.5.5"
+    }
+  }
+}
